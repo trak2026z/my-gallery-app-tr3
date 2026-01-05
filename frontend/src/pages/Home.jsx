@@ -1,6 +1,6 @@
 import Gallery from '../components/Gallery';
 
-const Home = ({ token }) => {
+const Home = ({ token, searchQuery }) => {
     return (
         <div className="container mx-auto px-4 mt-6">
             {!token && (
@@ -10,7 +10,7 @@ const Home = ({ token }) => {
                 </div>
             )}
 
-            <Gallery />
+            <Gallery searchQuery={searchQuery} />
         </div>
     );
 };

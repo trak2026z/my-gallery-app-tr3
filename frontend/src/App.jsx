@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import AddPhoto from './pages/AddPhoto';
 import PhotoDetails from './pages/PhotoDetails';
+import Profile from './pages/Profile';
 
 function App() {
   const [token, setToken] = useState(localStorage.getItem('token'));
@@ -35,6 +36,8 @@ function App() {
     }
   }, [token]);
 
+  const [searchQuery, setSearchQuery] = useState('');
+
   const handleLogin = (newToken, newUsername, newRole) => {
     localStorage.setItem('token', newToken);
     if (newUsername) localStorage.setItem('username', newUsername);
@@ -56,12 +59,18 @@ function App() {
   return (
     <Router>
       <div className="min-h-screen bg-white flex flex-col">
-        <Navbar token={token} username={username} onLogout={handleLogout} />
+        <Navbar
+          token={token}
+          username={username}
+          onLogout={handleLogout}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+        />
 
         <main className="flex-grow">
           <Routes>
             <Route path="/" element={<Navigate to="/home" replace />} />
-            <Route path="/home" element={<Home token={token} />} />
+            <Route path="/home" element={<Home token={token} searchQuery={searchQuery} />} />
             <Route
               path="/login"
               element={!token ? <Login setToken={handleLogin} /> : <Navigate to="/home" />}
@@ -77,6 +86,10 @@ function App() {
             <Route
               path="/photo/:id"
               element={<PhotoDetails token={token} userId={userId} userRole={role} />}
+            />
+            <Route
+              path="/profile"
+              element={token ? <Profile token={token} /> : <Navigate to="/login" />}
             />
           </Routes>
         </main>
