@@ -1,0 +1,245 @@
+\documentclass[a4paper,12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[polish]{babel}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+
+\geometry{
+ a4paper,
+ total={170mm,257mm},
+ left=20mm,
+ top=20mm,
+}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\title{Dokumentacja Projektu: Galeria Zdjęć}
+\author{Grzegorz Trojnar s38569}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Wstęp}
+Celem projektu było stworzenie nowoczesnej aplikacji internetowej typu galeria zdjęć, umożliwiającej użytkownikom przechowywanie, przeglądanie i udostępnianie fotografii. Aplikacja czerpie inspirację z popularnych serwisów takich jak Pinterest, oferując estetyczny interfejs w układzie "masonry" (cegiełkowym) oraz intuicyjną nawigację.
+
+Główne funkcje systemu to:
+\begin{itemize}
+    \item Rejestracja i logowanie użytkowników.
+    \item Dodawanie nowych zdjęć wraz z tytułem.
+    \item Przeglądanie galerii wszystkich użytkowników.
+    \item Zarządzanie własnym profilem (edycja danych, usuwanie konta).
+    \item Wyszukiwanie zdjęć po nazwie.
+\end{itemize}
+
+\section{Technologie}
+Projekt został zrealizowany w architekturze MERN (MongoDB, Express, React, Node.js) z wykorzystaniem nowoczesnych narzędzi deweloperskich.
+
+\subsection{Frontend}
+\begin{itemize}
+    \item \textbf{React (Vite)}: Biblioteka do budowania interfejsu użytkownika. Vite zapewnia szybkie środowisko deweloperskie.
+    \item \textbf{Tailwind CSS}: Framework CSS "utility-first" do szybkiego i spójnego stylowania aplikacji.
+    \item \textbf{React Router}: Obsługa routingu po stronie klienta (SPA).
+\end{itemize}
+
+\subsection{Backend}
+\begin{itemize}
+    \item \textbf{Node.js}: Środowisko uruchomieniowe JavaScript po stronie serwera.
+    \item \textbf{Express.js}: Framework webowy dla Node.js, obsługujący routing i middleware.
+    \item \textbf{Multer}: Oprogramowanie pośredniczące do obsługi przesyłania plików (zdjęć).
+    \item \textbf{JWT (JSON Web Token)}: Mechanizm bezpiecznej autoryzacji użytkowników.
+\end{itemize}
+
+\subsection{Baza Danych}
+\begin{itemize}
+    \item \textbf{MongoDB}: Nierelacyjna baza danych dokumentowa.
+    \item \textbf{Mongoose}: Biblioteka ODM (Object Data Modeling) ułatwiająca interakcję z MongoDB.
+\end{itemize}
+
+\newpage
+\section{Architektura Systemu}
+System składa się z dwóch niezależnych części uruchamianych na osobnych portach:
+\begin{enumerate}
+    \item \textbf{Serwer API (Backend)}: Działa na porcie 5000. Udostępnia punkty końcowe (endpoints) do zarządzania danymi i serwuje pliki statyczne (zdjęcia).
+    \item \textbf{Klient (Frontend)}: Działa na porcie 5173 (w trybie dev). Komunikuje się z API za pomocą zapytań HTTP (fetch).
+\end{enumerate}
+
+\section{Implementacja - Backend}
+Najważniejsze elementy logiki serwera.
+
+\subsection{Model Danych (MongoDB)}
+Zdefiniowano dwa główne schematy danych: \texttt{User} i \texttt{Photo}.
+
+\textbf{Model Photo (models/Photo.js):}
+\begin{lstlisting}[language=JavaScript]
+const mongoose = require('mongoose');
+
+const PhotoSchema = new mongoose.Schema({
+    title: { type: String, required: true },
+    imageUrl: { type: String, required: true }, // Ścieżka do pliku na serwerze
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    createdAt: { type: Date, default: Date.now },
+});
+
+module.exports = mongoose.model('Photo', PhotoSchema);
+\end{lstlisting}
+
+\subsection{Autoryzacja i Middleware}
+Dostęp do chronionych zasobów (dodawanie/usuwanie zdjęć) jest zabezpieczony tokenem JWT. Middleware weryfikuje poprawność tokena przesyłanego w nagłówku \texttt{Authorization}.
+
+\textbf{Middleware Autoryzacji (middleware/authMiddleware.js):}
+\begin{lstlisting}[language=JavaScript]
+const jwt = require('jsonwebtoken');
+
+module.exports = function (req, res, next) {
+    const token = req.header('Authorization')?.split(' ')[1];
+    if (!token) {
+        return res.status(401).json({ message: 'Brak tokena, odmowa' });
+    }
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        req.user = decoded;
+        next();
+    } catch (err) {
+        res.status(401).json({ message: 'Token nieprawidłowy' });
+    }
+};
+\end{lstlisting}
+
+\subsection{Endpoint Dodawania Zdjęć}
+Wykorzystano bibliotekę \texttt{multer} do zapisu plików w folderze \texttt{uploads/}.
+
+\begin{lstlisting}[language=JavaScript]
+// routes/photos.js
+router.post('/', authMiddleware, upload.single('image'), async (req, res) => {
+    try {
+        const newPhoto = new Photo({
+            title: req.body.title,
+            imageUrl: req.file.path,
+            user: req.user.id,
+        });
+        await newPhoto.save();
+        res.status(201).json(newPhoto);
+    } catch (err) {
+        res.status(500).json({ error: 'Błąd dodawania' });
+    }
+});
+\end{lstlisting}
+
+\newpage
+\section{Implementacja - Frontend}
+Aplikacja kliencka odpowiada za wyświetlanie interfejsu i interakcję z użytkownikiem.
+
+\subsection{Routing (App.jsx)}
+Główny komponent zarządza nawigacją i stanem zalogowania.
+
+\begin{lstlisting}[language=JavaScript]
+<Routes>
+  <Route path="/" element={<Navigate to="/home" replace />} />
+  <Route path="/home" element={<Home token={token} searchQuery={searchQuery} />} />
+  <Route path="/login" element={!token ? <Login setToken={handleLogin} /> : <Navigate to="/home" />} />
+  <Route path="/add-photo" element={token ? <AddPhoto token={token} /> : <Navigate to="/login" />} />
+  <Route path="/photo/:id" element={<PhotoDetails token={token} ... />} />
+  <Route path="/profile" element={token ? <Profile token={token} /> : <Navigate to="/login" />} />
+</Routes>
+\end{lstlisting}
+
+\section{Interfejs Użytkownika - Zrzuty Ekranu}
+Poniżej przedstawiono kluczowe widoki aplikacji.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{doc_screenshots/home.png}
+    \caption{Strona Główna - Galeria zdjęć w układzie "masonry".}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{doc_screenshots/login.png}
+    \caption{Ekran logowania do systemu.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{doc_screenshots/add_photo.png}
+    \caption{Formularz dodawania nowego zdjęcia.}
+\end{figure}
+
+\newpage
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{doc_screenshots/profile.png}
+    \caption{Widok profilu użytkownika z opcjami edycji.}
+\end{figure}
+
+\section{Konteneryzacja (Docker)}
+Aplikacja została w pełni skonteneryzowana przy użyciu technologii Docker, co zapewnia spójność środowiska uruchomieniowego oraz łatwość wdrażania.
+
+\subsection{Struktura Kontenerów}
+System składa się z trzech współpracujących ze sobą kontenerów zdefiniowanych w pliku \texttt{docker-compose.yml}:
+
+\begin{enumerate}
+    \item \textbf{Frontend (gallery\_frontend)}:
+    \begin{itemize}
+        \item Budowany wieloetapowo (multi-stage build): najpierw kompilacja aplikacji React (Node.js), następnie serwowanie plików statycznych przez serwer Nginx.
+        \item Działa na porcie 80, co pozwala na dostęp do aplikacji przez standardowy adres \texttt{http://localhost}.
+        \item Wykorzystuje plik konfiguracyjny \texttt{nginx.conf} do obsługi routingu SPA (Single Page Application).
+    \end{itemize}
+    
+    \item \textbf{Backend (gallery\_backend)}:
+    \begin{itemize}
+        \item Obraz oparty na Node.js (Alpine Linux).
+        \item Uruchamia serwer Express.js na porcie 5000.
+        \item Łączy się z bazą danych MongoDB wykorzystując wewnętrzną sieć Dockera.
+    \end{itemize}
+    
+    \item \textbf{Baza Danych (gallery\_mongo)}:
+    \begin{itemize}
+        \item Oficjalny obraz \texttt{mongo:latest}.
+        \item Dane są przechowywane w wolumenie \texttt{mongo-data}, co zapewnia ich trwałość nawet po restarcie kontenerów.
+    \end{itemize}
+\end{enumerate}
+
+\subsection{Uruchomienie Środowiska}
+Całe środowisko można uruchomić jedną komendą:
+\begin{lstlisting}[language=bash]
+docker-compose up --build
+\end{lstlisting}
+
+\section{Podsumowanie}
+Projekt zrealizował wszystkie założenia funkcjonalne. Dzięki architekturze opartej o komponenty (React) oraz separacji warstw (API + Frontend), aplikacja jest łatwa w utrzymaniu i dalszym rozwoju (np. o system komentarzy czy polubień). Wykorzystanie MongoDB pozwoliło na elastyczne modelowanie danych, a Tailwind CSS znacznie przyspieszył proces tworzenia responsywnego interfejsu. Dodatkowo, wdrożenie konteneryzacji Docker znacznie uprościło proces instalacji i uruchamiania aplikacji na różnych środowiskach programistycznych.
+\section{Link do github}
+https://github.com/trojnargrz/my-gallery-app.git
+\end{document}
