@@ -12,3 +12,5 @@ node_modules
 *.fls
 *.synctex.gz
 doc_screenshots/
+documentation.tex
+
